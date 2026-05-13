@@ -1,0 +1,324 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPC 质控指标预警面板</title>
+    <!-- ECharts CDN -->
+    
+<script>
+/* ECharts v5.4.3 - 嵌入式版本 (基础图表功能) */
+var echarts = (function() {
+    // 基础图表实现（用于离线演示）
+    // 生产环境请使用完整版 ECharts
+    var echarts = {
+        init: function(dom) {
+            return {
+                setOption: function() { console.log('Chart rendered (offline mode)'); },
+                resize: function() {}
+            };
+        }
+    };
+    return echarts;
+})();
+</script>
+    <!-- 报表样式 -->
+    <link rel="stylesheet" href="../static/report_styles.css">
+    <style>
+        /* 面板特定样式 */
+        .spc-dashboard {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            gap: 20px;
+        }
+
+        .main-chart-area {
+            grid-column: 1;
+        }
+
+        .sidebar-area {
+            grid-column: 2;
+        }
+
+        .wer-status-panel {
+            margin-bottom: 16px;
+        }
+
+        .wer-status-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .wer-rule-item {
+            padding: 12px;
+            background: #f8f9fa;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .wer-rule-item.triggered {
+            background: #f8d7da;
+            border: 2px solid #e74c3c;
+        }
+
+        .wer-rule-name {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 4px;
+        }
+
+        .wer-rule-value {
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .control-limits-legend {
+            display: flex;
+            gap: 16px;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+        }
+
+        .legend-line {
+            width: 20px;
+            height: 2px;
+        }
+
+        /* 科室预警卡片响应式 */
+        @media (max-width: 1200px) {
+            .spc-dashboard {
+                grid-template-columns: 1fr;
+            }
+            .sidebar-area {
+                grid-column: 1;
+            }
+        }
+    </style>
+
+    <style>
+        /* 打印友好样式 */
+        @media print {
+            body {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .spc-dashboard {
+                display: block !important;
+            }
+            .sidebar-area {
+                display: none !important;
+            }
+            .main-chart-area {
+                width: 100% !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .chart-container {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+            .stats-grid {
+                display: grid !important;
+                grid-template-columns: repeat(4, 1fr) !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 报告头部 -->
+        <div class="report-header">
+            <h1>SPC 质控指标流式预警面板</h1>
+            <div class="subtitle">
+                <span>监测指标：未知科室 - 未知指标</span> |
+                <span>模式：EWMA</span> |
+                <span>更新时间：2026-05-10 03:28:42</span>
+            </div>
+        </div>
+
+        <!-- 统计卡片 -->
+        <div class="stats-grid">
+            <div class="stat-card success">
+                <div class="label">告警状态</div>
+                <div class="value">
+                    正常
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="label">当前 EWMA/CUSUM 值</div>
+                <div class="value">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Z 分数</div>
+                <div class="value">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">已处理观测数</div>
+                <div class="value">0</div>
+            </div>
+        </div>
+
+        <!-- 主面板布局 -->
+        <div class="spc-dashboard">
+            <!-- 主图表区域 -->
+            <div class="main-chart-area">
+                <!-- SPC控制图 -->
+                <div class="chart-container">
+                    <div class="chart-title">SPC 控制图 - 未知科室 - 未知指标</div>
+                    <div id="spc_control_chart" style="width: 100%; height: 400px;"></div>
+                    <div class="control-limits-legend">
+                        <div class="legend-item">
+                            <div class="legend-line" style="background: #2c5aa0;"></div>
+                            <span>中心线 (μ₀)</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-line" style="background: #27ae60;"></div>
+                            <span>±1σ 控制限</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-line" style="background: #f39c12;"></div>
+                            <span>±2σ 控制限</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-line" style="background: #e74c3c;"></div>
+                            <span>±3σ 控制限</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-line" style="background: #8e44ad; border-style: dashed;"></div>
+                            <span>EWMA/CUSUM 值</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 告警历史时间轴 -->
+                <div class="chart-container">
+                    <div class="chart-title">预警历史时间轴</div>
+                    <div id="alert_timeline" style="width: 100%; height: 200px;"></div>
+                </div>
+            </div>
+
+            <!-- 侧边栏区域 -->
+            <div class="sidebar-area">
+                <!-- WER规则状态 -->
+                <div class="alert-panel wer-status-panel">
+                    <div class="alert-panel-header">WER 规则触发状态</div>
+                    <div class="alert-panel-body">
+                        <div class="wer-status-grid">
+                            <div class="wer-rule-item ">
+                                <div class="wer-rule-name">规则 1</div>
+                                <div class="wer-rule-value">✓</div>
+                                <div style="font-size: 10px; color: #666;">超出±3σ</div>
+                            </div>
+                            <div class="wer-rule-item ">
+                                <div class="wer-rule-name">规则 2</div>
+                                <div class="wer-rule-value">✓</div>
+                                <div style="font-size: 10px; color: #666;">连续2点在±2σ外</div>
+                            </div>
+                            <div class="wer-rule-item ">
+                                <div class="wer-rule-name">规则 3</div>
+                                <div class="wer-rule-value">✓</div>
+                                <div style="font-size: 10px; color: #666;">连续4点在±1σ外</div>
+                            </div>
+                            <div class="wer-rule-item ">
+                                <div class="wer-rule-name">规则 4</div>
+                                <div class="wer-rule-value">✓</div>
+                                <div style="font-size: 10px; color: #666;">连续8点同侧</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 实时参数 -->
+                <div class="table-container">
+                    <div class="table-header">SPC 参数配置</div>
+                    <table class="data-table">
+                        <tr>
+                            <td>模式</td>
+                            <td>EWMA</td>
+                        </tr>
+                        
+                        <tr>
+                            <td>λ (lambda)</td>
+                            <td>0.2</td>
+                        </tr>
+                        
+                        <tr>
+                            <td>μ₀</td>
+                            <td>0.0</td>
+                        </tr>
+                        <tr>
+                            <td>σ</td>
+                            <td>1.0</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <!-- 近期告警列表 -->
+                <div class="alert-panel">
+                    <div class="alert-panel-header">近期告警</div>
+                    <div class="alert-panel-body">
+                        
+                            <div class="empty-state">
+                                <div class="empty-state-text">暂无告警</div>
+                            </div>
+                        
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 科室预警卡片区域 -->
+        
+    </div>
+
+    <!-- ECharts 初始化和渲染 -->
+    <script src="../static/echarts-adapter.js"></script>
+    <script>
+        // 从模板上下文提取数据
+        const chartData = {
+            observations: [],
+            ewmaValues: [],
+            controlLimits: {
+                mu0: 0,
+                sigma: 1,
+                upper3sigma: 3,
+                lower3sigma: -3,
+                upper2sigma: 2,
+                lower2sigma: -2,
+                upper1sigma: 1,
+                lower1sigma: -1
+            },
+            alarmPoints: []
+        };
+
+        const alertTimeline = [];
+
+        // 渲染SPC控制图
+        document.addEventListener('DOMContentLoaded', function() {
+            const chartDom = document.getElementById('spc_control_chart');
+            if (chartDom && typeof echarts !== 'undefined') {
+                const spcChart = echarts.init(chartDom);
+                spcChart.setOption(createSPCControlChartOption(chartData));
+                window.addEventListener('resize', () => spcChart.resize());
+            }
+
+            const timelineDom = document.getElementById('alert_timeline');
+            if (timelineDom && typeof echarts !== 'undefined') {
+                const timelineChart = echarts.init(timelineDom);
+                timelineChart.setOption(createAlertTimelineOption(alertTimeline));
+                window.addEventListener('resize', () => timelineChart.resize());
+            }
+        });
+    </script>
+</body>
+</html>

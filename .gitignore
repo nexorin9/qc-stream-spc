@@ -1,0 +1,65 @@
+# Environment and virtual environments
+.env
+venv/
+.venv/
+env/
+
+# Python cache and build artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+build/
+dist/
+*.egg-info/
+*.egg
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+coverage/
+.tox/
+
+# Linting and type checking
+.mypy_cache/
+.ruff_cache/
+.ruff/
+.typed/
+
+# Node.js (for any JS/TypeScript parts)
+node_modules/
+
+# Web build outputs
+.next/
+.nuxt/
+.target/
+output/
+dist/
+build/
+
+# Logs and temporary files
+logs/
+tmp/
+temp/
+*.log
+*.tmp
+*.temp
+
+# Data files (except sample data)
+*.db
+*.sqlite
+*.sqlite3
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Round metadata (do not publish)
+score.json

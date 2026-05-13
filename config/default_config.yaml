@@ -1,0 +1,60 @@
+# QC-Stream-SPC 默认配置
+# EWMA/CUSUM SPC引擎参数配置
+
+ewma:
+  # 平滑系数 λ ∈ (0, 1]
+  # 值越小对历史数据越敏感，建议范围 0.1-0.3
+  lambda_: 0.2
+
+  # 中心线（目标值/均值）
+  # 通常从历史数据估算
+  mu0: 0.0
+
+  # 标准差
+  # 通常从历史数据估算
+  sigma: 1.0
+
+  # 控制限系数（默认3，对应3σ）
+  # L越大，控制限越宽，误报率越低
+  l: 3.0
+
+cusum:
+  # 中心线（目标值/均值）
+  mu0: 0.0
+
+  # 标准差
+  sigma: 1.0
+
+  # 偏移检测敏感度参数
+  # k 值越大，对小偏移越不敏感
+  # 通常设为 0.5 (半sigma) 或 1.0 (1 sigma)
+  # 建议范围 0.25-1.0
+  k: 0.5
+
+  # 控制限
+  # h 越大，误报率越低但检测延迟越高
+  # 通常设为 4-5
+  # 建议范围 4-6
+  h: 5.0
+
+# 告警升级配置
+alert_escalation:
+  # 连续WARNING天数阈值（超过则升级为CRITICAL）
+  warning_threshold: 3
+
+  # 连续INFO天数阈值（超过则升级为WARNING）
+  info_threshold: 5
+
+  # 无告警天数阈值（超过则降级恢复）
+  recovery_threshold: 3
+
+# 流式输出配置
+stream:
+  # 默认输出间隔（秒）
+  default_interval: 0.5
+
+  # 是否启用颜色输出
+  enable_colors: true
+
+  # 是否启用声音提示（Windows）
+  enable_sound: false

@@ -1,0 +1,328 @@
+{# QC-Stream-SPC 主面板模板 #}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPC 质控指标预警面板</title>
+    <!-- ECharts CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <!-- 报表样式 -->
+    <link rel="stylesheet" href="../static/report_styles.css">
+    <style>
+        /* 面板特定样式 */
+        .spc-dashboard {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            gap: 20px;
+        }
+
+        .main-chart-area {
+            grid-column: 1;
+        }
+
+        .sidebar-area {
+            grid-column: 2;
+        }
+
+        .wer-status-panel {
+            margin-bottom: 16px;
+        }
+
+        .wer-status-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .wer-rule-item {
+            padding: 12px;
+            background: #f8f9fa;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .wer-rule-item.triggered {
+            background: #f8d7da;
+            border: 2px solid #e74c3c;
+        }
+
+        .wer-rule-name {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 4px;
+        }
+
+        .wer-rule-value {
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .control-limits-legend {
+            display: flex;
+            gap: 16px;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+        }
+
+        .legend-line {
+            width: 20px;
+            height: 2px;
+        }
+
+        /* 科室预警卡片响应式 */
+        @media (max-width: 1200px) {
+            .spc-dashboard {
+                grid-template-columns: 1fr;
+            }
+            .sidebar-area {
+                grid-column: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 报告头部 -->
+        <div class="report-header">
+            <h1>SPC 质控指标流式预警面板</h1>
+            <div class="subtitle">
+                <span>监测指标：{{ department }} - {{ indicator_name }}</span> |
+                <span>模式：{{ mode|upper }}</span> |
+                <span>更新时间：{{ update_time }}</span>
+            </div>
+        </div>
+
+        <!-- 统计卡片 -->
+        <div class="stats-grid">
+            <div class="stat-card {% if alarm_level >= 2 %}alert{% elif alarm_level == 1 %}warning{% else %}success{% endif %}">
+                <div class="label">告警状态</div>
+                <div class="value">
+                    {% if alarm_level == 0 %}正常{% elif alarm_level == 1 %}INFO{% elif alarm_level == 2 %}WARNING{% else %}CRITICAL{% endif %}
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="label">当前 EWMA/CUSUM 值</div>
+                <div class="value">{{ current_value }}</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Z 分数</div>
+                <div class="value">{{ z_score }}</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">已处理观测数</div>
+                <div class="value">{{ observation_count }}</div>
+            </div>
+        </div>
+
+        <!-- 主面板布局 -->
+        <div class="spc-dashboard">
+            <!-- 主图表区域 -->
+            <div class="main-chart-area">
+                <!-- SPC控制图 -->
+                <div class="chart-container">
+                    <div class="chart-title">SPC 控制图 - {{ department }} - {{ indicator_name }}</div>
+                    <div id="spc_control_chart" style="width: 100%; height: 400px;"></div>
+                    <div class="control-limits-legend">
+                        <div class="legend-item">
+                            <div class="legend-line" style="background: #2c5aa0;"></div>
+                            <span>中心线 (μ₀)</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-line" style="background: #27ae60;"></div>
+                            <span>±1σ 控制限</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-line" style="background: #f39c12;"></div>
+                            <span>±2σ 控制限</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-line" style="background: #e74c3c;"></div>
+                            <span>±3σ 控制限</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-line" style="background: #8e44ad; border-style: dashed;"></div>
+                            <span>EWMA/CUSUM 值</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 告警历史时间轴 -->
+                <div class="chart-container">
+                    <div class="chart-title">预警历史时间轴</div>
+                    <div id="alert_timeline" style="width: 100%; height: 200px;"></div>
+                </div>
+            </div>
+
+            <!-- 侧边栏区域 -->
+            <div class="sidebar-area">
+                <!-- WER规则状态 -->
+                <div class="alert-panel wer-status-panel">
+                    <div class="alert-panel-header">WER 规则触发状态</div>
+                    <div class="alert-panel-body">
+                        <div class="wer-status-grid">
+                            <div class="wer-rule-item {% if wer_status.rule1_triggered %}triggered{% endif %}">
+                                <div class="wer-rule-name">规则 1</div>
+                                <div class="wer-rule-value">{% if wer_status.rule1_triggered %}⚠{% else %}✓{% endif %}</div>
+                                <div style="font-size: 10px; color: #666;">超出±3σ</div>
+                            </div>
+                            <div class="wer-rule-item {% if wer_status.rule2_triggered %}triggered{% endif %}">
+                                <div class="wer-rule-name">规则 2</div>
+                                <div class="wer-rule-value">{% if wer_status.rule2_triggered %}⚠{% else %}✓{% endif %}</div>
+                                <div style="font-size: 10px; color: #666;">连续2点在±2σ外</div>
+                            </div>
+                            <div class="wer-rule-item {% if wer_status.rule3_triggered %}triggered{% endif %}">
+                                <div class="wer-rule-name">规则 3</div>
+                                <div class="wer-rule-value">{% if wer_status.rule3_triggered %}⚠{% else %}✓{% endif %}</div>
+                                <div style="font-size: 10px; color: #666;">连续4点在±1σ外</div>
+                            </div>
+                            <div class="wer-rule-item {% if wer_status.rule4_triggered %}triggered{% endif %}">
+                                <div class="wer-rule-name">规则 4</div>
+                                <div class="wer-rule-value">{% if wer_status.rule4_triggered %}⚠{% else %}✓{% endif %}</div>
+                                <div style="font-size: 10px; color: #666;">连续8点同侧</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 实时参数 -->
+                <div class="table-container">
+                    <div class="table-header">SPC 参数配置</div>
+                    <table class="data-table">
+                        <tr>
+                            <td>模式</td>
+                            <td>{{ mode|upper }}</td>
+                        </tr>
+                        {% if mode == 'ewma' %}
+                        <tr>
+                            <td>λ (lambda)</td>
+                            <td>{{ params.lambda_|default('0.2') }}</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td>K</td>
+                            <td>{{ params.k|default('0.5') }}</td>
+                        </tr>
+                        <tr>
+                            <td>H</td>
+                            <td>{{ params.h|default('5.0') }}</td>
+                        </tr>
+                        {% endif %}
+                        <tr>
+                            <td>μ₀</td>
+                            <td>{{ params.mu0|default('0.0') }}</td>
+                        </tr>
+                        <tr>
+                            <td>σ</td>
+                            <td>{{ params.sigma|default('1.0') }}</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <!-- 近期告警列表 -->
+                <div class="alert-panel">
+                    <div class="alert-panel-header">近期告警</div>
+                    <div class="alert-panel-body">
+                        {% if recent_alerts %}
+                            {% for alert in recent_alerts %}
+                            <div class="alert-item">
+                                <div class="alert-icon {{ alert.severity }}">
+                                    {% if alert.severity == 'critical' %}!
+                                    {% elif alert.severity == 'warning' %}⚠
+                                    {% else %}ℹ
+                                    {% endif %}
+                                </div>
+                                <div class="alert-content">
+                                    <div class="alert-title">{{ alert.message }}</div>
+                                    <div class="alert-meta">{{ alert.time }}</div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="empty-state">
+                                <div class="empty-state-text">暂无告警</div>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 科室预警卡片区域 -->
+        {% if department_status %}
+        <div class="chart-container">
+            <div class="chart-title">科室预警状态概览</div>
+            <div class="department-grid">
+                {% for dept in department_status %}
+                <div class="dept-card">
+                    <div class="dept-card-header">
+                        <span class="dept-name">{{ dept.name }}</span>
+                        <span class="dept-status {% if dept.status == 'critical' %}red{% elif dept.status == 'warning' %}yellow{% else %}green{% endif %}">
+                            {% if dept.status == 'critical' %}告警{% elif dept.status == 'warning' %}预警{% else %}正常{% endif %}
+                        </span>
+                    </div>
+                    <div class="dept-metrics">
+                        <div class="metric-item">
+                            <div class="metric-label">当前值</div>
+                            <div class="metric-value">{{ dept.current_value }}</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label">触发规则</div>
+                            <div class="metric-value">{{ dept.triggered_rules }}</div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- ECharts 初始化和渲染 -->
+    <script src="../static/echarts-adapter.js"></script>
+    <script>
+        // 从模板上下文提取数据
+        const chartData = {
+            observations: {{ observations|tojson }},
+            ewmaValues: {{ ewma_values|tojson }},
+            controlLimits: {
+                mu0: {{ params.mu0|default(0) }},
+                sigma: {{ params.sigma|default(1) }},
+                upper3sigma: {{ params.mu0|default(0) + 3 * params.sigma|default(1) }},
+                lower3sigma: {{ params.mu0|default(0) - 3 * params.sigma|default(1) }},
+                upper2sigma: {{ params.mu0|default(0) + 2 * params.sigma|default(1) }},
+                lower2sigma: {{ params.mu0|default(0) - 2 * params.sigma|default(1) }},
+                upper1sigma: {{ params.mu0|default(0) + params.sigma|default(1) }},
+                lower1sigma: {{ params.mu0|default(0) - params.sigma|default(1) }}
+            },
+            alarmPoints: {{ alarm_points|tojson }}
+        };
+
+        const alertTimeline = {{ alert_timeline|tojson }};
+
+        // 渲染SPC控制图
+        document.addEventListener('DOMContentLoaded', function() {
+            const chartDom = document.getElementById('spc_control_chart');
+            if (chartDom && typeof echarts !== 'undefined') {
+                const spcChart = echarts.init(chartDom);
+                spcChart.setOption(createSPCControlChartOption(chartData));
+                window.addEventListener('resize', () => spcChart.resize());
+            }
+
+            const timelineDom = document.getElementById('alert_timeline');
+            if (timelineDom && typeof echarts !== 'undefined') {
+                const timelineChart = echarts.init(timelineDom);
+                timelineChart.setOption(createAlertTimelineOption(alertTimeline));
+                window.addEventListener('resize', () => timelineChart.resize());
+            }
+        });
+    </script>
+</body>
+</html>

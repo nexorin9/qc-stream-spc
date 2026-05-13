@@ -1,0 +1,173 @@
+{# SPC 控制图独立模板
+   专门用于渲染单个SPC控制图，可嵌入其他页面 #}
+<div class="chart-container">
+    <div class="chart-title">{{ chart_title|default('SPC 控制图') }}</div>
+    <div id="{{ chart_id|default('spc_chart') }}" style="width: 100%; height: {{ chart_height|default(350) }}px;"></div>
+    <div class="control-limits-legend">
+        <div class="legend-item">
+            <div class="legend-line" style="background: #2c5aa0;"></div>
+            <span>中心线 (μ₀)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-line" style="background: #27ae60;"></div>
+            <span>±1σ</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-line" style="background: #f39c12;"></div>
+            <span>±2σ</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-line" style="background: #e74c3c;"></div>
+            <span>±3σ</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-line" style="background: #8e44ad;"></div>
+            <span>{{ mode_label|default('EWMA/CUSUM') }} 值</span>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const chartDom = document.getElementById('{{ chart_id|default("spc_chart") }}');
+        if (chartDom && typeof echarts !== 'undefined') {
+            const chart = echarts.init(chartDom);
+
+            // 数据准备
+            const observations = {{ observations|tojson }};
+            const values = {{ values|tojson }};
+            const controlLimits = {{ control_limits|tojson }};
+
+            // 构建ECharts配置
+            const option = {
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'cross' }
+                },
+                legend: {
+                    data: ['{{ mode_label|default("EWMA/CUSUM") }}值', '控制限'],
+                    top: 10
+                },
+                grid: {
+                    left: 60,
+                    right: 30,
+                    top: 50,
+                    bottom: 60
+                },
+                xAxis: {
+                    type: 'category',
+                    data: observations,
+                    name: '{{ x_axis_label|default("观测序号") }}',
+                    boundaryGap: false
+                },
+                yAxis: {
+                    type: 'value',
+                    name: '{{ y_axis_label|default("指标值") }}',
+                    min: function(value) {
+                        return (value.min - Math.abs(value.min) * 0.2).toFixed(2);
+                    },
+                    max: function(value) {
+                        return (value.max + Math.abs(value.max) * 0.2).toFixed(2);
+                    }
+                },
+                series: [
+                    // EWMA/CUSUM折线
+                    {
+                        name: '{{ mode_label|default("EWMA/CUSUM") }}值',
+                        type: 'line',
+                        data: values,
+                        smooth: {{ smooth|default(false)|tojson }},
+                        lineStyle: {
+                            color: '#8e44ad',
+                            width: 2
+                        },
+                        itemStyle: {
+                            color: '#8e44ad'
+                        },
+                        markLine: {
+                            silent: true,
+                            symbol: 'none',
+                            data: [
+                                // 触发告警的点用红色标记
+                                {% for point in alarm_points|default([]) %}
+                                {
+                                    xAxis: {{ point.index }},
+                                    label: { show: true, formatter: '{{ point.label|default("告警") }}' },
+                                    lineStyle: { color: '#e74c3c', type: 'dashed' }
+                                },
+                                {% endfor %}
+                            ]
+                        }
+                    },
+                    // 中心线
+                    {
+                        name: '中心线',
+                        type: 'line',
+                        data: Array(observations.length).fill(controlLimits.mu0),
+                        lineStyle: { color: '#2c5aa0', width: 1 },
+                        symbol: 'none',
+                        silent: true
+                    },
+                    // +3σ
+                    {
+                        name: '+3σ',
+                        type: 'line',
+                        data: Array(observations.length).fill(controlLimits.upper3sigma),
+                        lineStyle: { color: '#e74c3c', width: 1, type: 'dashed' },
+                        symbol: 'none',
+                        silent: true
+                    },
+                    // -3σ
+                    {
+                        name: '-3σ',
+                        type: 'line',
+                        data: Array(observations.length).fill(controlLimits.lower3sigma),
+                        lineStyle: { color: '#e74c3c', width: 1, type: 'dashed' },
+                        symbol: 'none',
+                        silent: true
+                    },
+                    // +2σ
+                    {
+                        name: '+2σ',
+                        type: 'line',
+                        data: Array(observations.length).fill(controlLimits.upper2sigma),
+                        lineStyle: { color: '#f39c12', width: 1, type: 'dotted' },
+                        symbol: 'none',
+                        silent: true
+                    },
+                    // -2σ
+                    {
+                        name: '-2σ',
+                        type: 'line',
+                        data: Array(observations.length).fill(controlLimits.lower2sigma),
+                        lineStyle: { color: '#f39c12', width: 1, type: 'dotted' },
+                        symbol: 'none',
+                        silent: true
+                    },
+                    // +1σ
+                    {
+                        name: '+1σ',
+                        type: 'line',
+                        data: Array(observations.length).fill(controlLimits.upper1sigma),
+                        lineStyle: { color: '#27ae60', width: 1, type: 'dotted' },
+                        symbol: 'none',
+                        silent: true
+                    },
+                    // -1σ
+                    {
+                        name: '-1σ',
+                        type: 'line',
+                        data: Array(observations.length).fill(controlLimits.lower1sigma),
+                        lineStyle: { color: '#27ae60', width: 1, type: 'dotted' },
+                        symbol: 'none',
+                        silent: true
+                    }
+                ]
+            };
+
+            chart.setOption(option);
+            window.addEventListener('resize', () => chart.resize());
+        }
+    });
+</script>

@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title }}</title>
+    <!-- ECharts CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <!-- 报表样式 -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='report_styles.css') }}">
+    <style>
+        /* Web仪表盘特定样式 */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f5f6fa;
+            margin: 0;
+            padding: 0;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #2c5aa0 0%, #1e3c6e 100%);
+            color: white;
+            padding: 20px 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+        }
+
+        .header h1 {
+            margin: 0 0 10px 0;
+            font-size: 24px;
+            font-weight: 600;
+        }
+
+        .header-info {
+            display: flex;
+            gap: 20px;
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        .header-info span {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .main-container {
+            padding: 20px 30px;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        /* 统计卡片 */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        .stat-card.alert { border-left: 4px solid #e74c3c; }
+        .stat-card.warning { border-left: 4px solid #f39c12; }
+        .stat-card.success { border-left: 4px solid #27ae60; }
+
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #2c3e50;
+        }
+
+        .stat-value.alert { color: #e74c3c; }
+        .stat-value.warning { color: #f39c12; }
+        .stat-value.success { color: #27ae60; }
+
+        /* 控制面板 */
+        .control-panel {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        .control-panel-header {
+            font-size: 16px;
+            font-weight: 600;
+            color: #2c3e50;
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .control-row {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .control-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-item label {
+            font-size: 14px;
+            color: #666;
+        }
+
+        .control-item input[type="text"],
+        .control-item input[type="number"] {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            width: 200px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: #2c5aa0;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #1e3c6e;
+        }
+
+        .btn-secondary {
+            background: #95a5a6;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #7f8c8d;
+        }
+
+        /* 主面板布局 */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 24px;
+        }
+
+        @media (max-width: 1200px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .main-area {
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .sidebar-area {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* 图表容器 */
+        .chart-box {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        .chart-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #2c3e50;
+            margin-bottom: 16px;
+        }
+
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 400px;
+        }
+
+        /* WER状态面板 */
+        .wer-panel {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        .wer-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .wer-item {
+            padding: 16px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .wer-item.triggered {
+            background: #fdf2f2;
+            border: 2px solid #e74c3c;
+        }
+
+        .wer-item.warning {
+            background: #fef9e7;
+            border: 2px solid #f39c12;
+        }
+
+        .wer-name {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 8px;
+        }
+
+        .wer-value {
+            font-size: 24px;
+            font-weight: 700;
+        }
+
+        .wer-item.triggered .wer-value { color: #e74c3c; }
+        .wer-item.warning .wer-value { color: #f39c12; }
+
+        .wer-desc {
+            font-size: 11px;
+            color: #999;
+            margin-top: 4px;
+        }
+
+        /* 科室表格 */
+        .dept-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .dept-table th,
+        .dept-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+
+        .dept-table th {
+            background: #f8f9fa;
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .dept-table tr:hover {
+            background: #f8f9fa;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-badge.critical { background: #fdf2f2; color: #e74c3c; }
+        .status-badge.warning { background: #fef9e7; color: #f39c12; }
+        .status-badge.info { background: #e8f4fd; color: #3498db; }
+        .status-badge.normal { background: #e8f8f0; color: #27ae60; }
+
+        /* 告警历史 */
+        .alert-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .alert-entry {
+            display: flex;
+            gap: 12px;
+            padding: 12px;
+            border-bottom: 1px solid #eee;
+            align-items: flex-start;
+        }
+
+        .alert-entry:last-child {
+            border-bottom: none;
+        }
+
+        .alert-time {
+            font-size: 11px;
+            color: #999;
+            min-width: 60px;
+        }
+
+        .alert-body {
+            flex: 1;
+        }
+
+        .alert-dept {
+            font-weight: 600;
+            color: #2c3e50;
+            font-size: 14px;
+        }
+
+        .alert-ind {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .alert-rules {
+            font-size: 11px;
+            color: #e74c3c;
+            margin-top: 4px;
+        }
+
+        /* 加载状态 */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #2c5aa0;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .hidden { display: none !important; }
+
+        /* 错误提示 */
+        .error-msg {
+            background: #fdf2f2;
+            border: 1px solid #e74c3c;
+            color: #e74c3c;
+            padding: 12px 16px;
+            border-radius: 6px;
+            margin-bottom: 16px;
+        }
+
+        .info-msg {
+            background: #e8f4fd;
+            border: 1px solid #3498db;
+            color: #3498db;
+            padding: 12px 16px;
+            border-radius: 6px;
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+<body>
+    <!-- 加载状态 -->
+    <div id="loadingOverlay" class="loading-overlay hidden">
+        <div class="loading-spinner"></div>
+    </div>
+
+    <!-- 页面头部 -->
+    <div class="header">
+        <h1>SPC 质控指标流式预警平台</h1>
+        <div class="header-info">
+            <span>🔗 实时监控</span>
+            <span id="lastRefresh">最后更新: --</span>
+            <span id="dataStatus">数据状态: 未加载</span>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <!-- 消息提示 -->
+        <div id="errorMsg" class="error-msg hidden"></div>
+        <div id="infoMsg" class="info-msg hidden"></div>
+
+        <!-- 控制面板 -->
+        <div class="control-panel">
+            <div class="control-panel-header">控制面板</div>
+            <div class="control-row">
+                <div class="control-item">
+                    <label>CSV文件路径:</label>
+                    <input type="text" id="csvPath" value="data/sample_indicators.csv" placeholder="请输入CSV文件路径">
+                </div>
+                <button class="btn btn-primary" onclick="loadData()">加载数据</button>
+                <button class="btn btn-secondary" onclick="reloadData()">重新加载</button>
+                <div class="control-item" style="margin-left: 20px;">
+                    <label>SPC模式:</label>
+                    <select id="spcMode" onchange="changeMode()">
+                        <option value="ewma">EWMA</option>
+                        <option value="cusum">CUSUM</option>
+                    </select>
+                </div>
+                <button class="btn btn-secondary" onclick="resetAll()">重置状态</button>
+            </div>
+        </div>
+
+        <!-- 统计卡片 -->
+        <div class="stats-row">
+            <div class="stat-card" id="statTotal">
+                <div class="stat-label">监控指标数</div>
+                <div class="stat-value" id="totalIndicators">--</div>
+            </div>
+            <div class="stat-card" id="statNormal">
+                <div class="stat-label">正常</div>
+                <div class="stat-value success" id="normalCount">--</div>
+            </div>
+            <div class="stat-card" id="statWarning">
+                <div class="stat-label">预警</div>
+                <div class="stat-value warning" id="warningCount">--</div>
+            </div>
+            <div class="stat-card" id="statAlarm">
+                <div class="stat-label">告警</div>
+                <div class="stat-value alert" id="alarmCount">--</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">告警历史</div>
+                <div class="stat-value" id="alertCount">0</div>
+            </div>
+        </div>
+
+        <!-- 主面板 -->
+        <div class="dashboard-grid">
+            <div class="main-area">
+                <!-- SPC控制图 -->
+                <div class="chart-box">
+                    <div class="chart-title">SPC 控制图 - 全科指标概览</div>
+                    <div id="mainChart" class="chart-container"></div>
+                </div>
+
+                <!-- 告警历史时间轴 -->
+                <div class="chart-box">
+                    <div class="chart-title">预警历史时间轴</div>
+                    <div id="timelineChart" style="width: 100%; height: 200px;"></div>
+                </div>
+            </div>
+
+            <div class="sidebar-area">
+                <!-- WER规则状态 -->
+                <div class="wer-panel">
+                    <div class="chart-title">WER 规则全局状态</div>
+                    <div class="wer-grid">
+                        <div class="wer-item" id="wer1">
+                            <div class="wer-name">规则 1</div>
+                            <div class="wer-value">-</div>
+                            <div class="wer-desc">超出 ±3σ</div>
+                        </div>
+                        <div class="wer-item" id="wer2">
+                            <div class="wer-name">规则 2</div>
+                            <div class="wer-value">-</div>
+                            <div class="wer-desc">连续2点在±2σ外</div>
+                        </div>
+                        <div class="wer-item" id="wer3">
+                            <div class="wer-name">规则 3</div>
+                            <div class="wer-value">-</div>
+                            <div class="wer-desc">连续4点在±1σ外</div>
+                        </div>
+                        <div class="wer-item" id="wer4">
+                            <div class="wer-name">规则 4</div>
+                            <div class="wer-value">-</div>
+                            <div class="wer-desc">连续8点同侧</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 科室状态表格 -->
+                <div class="chart-box">
+                    <div class="chart-title">科室预警状态</div>
+                    <table class="dept-table" id="deptTable">
+                        <thead>
+                            <tr>
+                                <th>科室</th>
+                                <th>指标</th>
+                                <th>当前值</th>
+                                <th>状态</th>
+                            </tr>
+                        </thead>
+                        <tbody id="deptTableBody">
+                            <tr><td colspan="4" style="text-align:center;color:#999;">请先加载数据</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- 告警历史 -->
+                <div class="chart-box">
+                    <div class="chart-title">告警历史</div>
+                    <div class="alert-list" id="alertList">
+                        <div style="text-align:center;color:#999;padding:20px;">暂无告警记录</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 全局状态
+        let currentMode = 'ewma';
+        let refreshInterval = null;
+        let alertHistory = [];
+
+        // 显示/隐藏加载状态
+        function showLoading() { document.getElementById('loadingOverlay').classList.remove('hidden'); }
+        function hideLoading() { document.getElementById('loadingOverlay').classList.add('hidden'); }
+
+        // 显示消息
+        function showError(msg) {
+            const el = document.getElementById('errorMsg');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 5000);
+        }
+
+        function showInfo(msg) {
+            const el = document.getElementById('infoMsg');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 3000);
+        }
+
+        // 加载数据
+        async function loadData() {
+            const csvPath = document.getElementById('csvPath').value;
+            if (!csvPath) {
+                showError('请输入CSV文件路径');
+                return;
+            }
+
+            showLoading();
+            try {
+                const response = await fetch('/api/load', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ csv_path: csvPath })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    document.getElementById('dataStatus').textContent = '数据状态: 已加载';
+                    showInfo('数据加载成功！');
+                    await refreshStatus();
+                    startAutoRefresh();
+                } else {
+                    showError('加载失败: ' + result.error);
+                }
+            } catch (e) {
+                showError('加载失败: ' + e.message);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // 重新加载
+        async function reloadData() {
+            showLoading();
+            try {
+                const response = await fetch('/api/reload', { method: 'POST' });
+                const result = await response.json();
+                if (result.success) {
+                    showInfo('数据重新加载成功！');
+                    await refreshStatus();
+                } else {
+                    showError('重新加载失败: ' + result.error);
+                }
+            } catch (e) {
+                showError('重新加载失败: ' + e.message);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // 切换SPC模式
+        async function changeMode() {
+            const mode = document.getElementById('spcMode').value;
+            showLoading();
+            try {
+                const response = await fetch('/api/mode', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode: mode })
+                });
+                const result = await response.json();
+                if (result.success) {
+                    currentMode = mode;
+                    showInfo('模式已切换为: ' + mode.toUpperCase());
+                    await refreshStatus();
+                } else {
+                    showError('切换失败: ' + result.error);
+                }
+            } catch (e) {
+                showError('切换失败: ' + e.message);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // 重置所有状态
+        async function resetAll() {
+            showLoading();
+            try {
+                const response = await fetch('/api/reset', { method: 'POST' });
+                const result = await response.json();
+                if (result.success) {
+                    alertHistory = [];
+                    showInfo('状态已重置');
+                    await refreshStatus();
+                } else {
+                    showError('重置失败: ' + result.error);
+                }
+            } catch (e) {
+                showError('重置失败: ' + e.message);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // 刷新状态
+        async function refreshStatus() {
+            try {
+                // 获取汇总
+                const summaryRes = await fetch('/api/summary');
+                const summary = await summaryRes.json();
+                if (summary.success) {
+                    document.getElementById('totalIndicators').textContent = summary.data.total_indicators;
+                    document.getElementById('normalCount').textContent = summary.data.normal_count;
+                    document.getElementById('warningCount').textContent = summary.data.warning_count;
+                    document.getElementById('alarmCount').textContent = summary.data.alarm_count;
+                    document.getElementById('alertCount').textContent = summary.data.alert_history_count;
+                    document.getElementById('lastRefresh').textContent = '最后更新: ' + new Date().toLocaleTimeString();
+                }
+
+                // 获取详细状态
+                const statusRes = await fetch('/api/status');
+                const status = await statusRes.json();
+                if (status.success) {
+                    updateDeptTable(status.data);
+                    updateMainChart(status.data);
+                    updateWERSummary(status.data);
+                }
+
+                // 获取告警历史
+                const alertsRes = await fetch('/api/alerts?limit=50');
+                const alerts = await alertsRes.json();
+                if (alerts.success) {
+                    alertHistory = alerts.data.alerts;
+                    updateAlertList();
+                    updateTimelineChart();
+                }
+
+            } catch (e) {
+                console.error('刷新失败:', e);
+            }
+        }
+
+        // 更新科室表格
+        function updateDeptTable(data) {
+            const tbody = document.getElementById('deptTableBody');
+            const states = data.states;
+            const deptList = [];
+
+            for (const key in states) {
+                const s = states[key];
+                deptList.push(s);
+            }
+
+            // 按告警级别排序
+            deptList.sort((a, b) => b.alarm_level - a.alarm_level);
+
+            if (deptList.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#999;">暂无数据</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = deptList.map(s => {
+                const level = s.alarm_level;
+                let statusClass = 'normal', statusText = '正常';
+                if (level >= 3) { statusClass = 'critical'; statusText = '告警'; }
+                else if (level === 2) { statusClass = 'warning'; statusText = '预警'; }
+                else if (level === 1) { statusClass = 'info'; statusText = '提示'; }
+
+                const value = s.ewma_value !== null ? s.ewma_value.toFixed(4) :
+                            (s.cusum_plus !== null ? s.cusum_plus.toFixed(4) : '-');
+
+                return `<tr>
+                    <td>${s.department}</td>
+                    <td>${s.indicator}</td>
+                    <td>${value}</td>
+                    <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                </tr>`;
+            }).join('');
+        }
+
+        // 更新主图表
+        function updateMainChart(data) {
+            const chartDom = document.getById('mainChart');
+            if (!chartDom) return;
+
+            const chart = echarts.init(chartDom);
+
+            // 按科室分组数据
+            const series = [];
+            const departments = [...new Set(Object.values(data.states).map(s => s.department))];
+
+            departments.forEach(dept => {
+                const deptStates = Object.values(data.states).filter(s => s.department === dept);
+                const values = deptStates.map(s => s.ewma_value || s.cusum_plus || 0);
+                const alarmLevels = deptStates.map(s => s.alarm_level);
+
+                series.push({
+                    name: dept,
+                    type: 'line',
+                    data: values,
+                    smooth: true,
+                    lineStyle: { width: 2 },
+                    symbol: 'circle',
+                    symbolSize: 6
+                });
+            });
+
+            const option = {
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'cross' }
+                },
+                legend: {
+                    data: departments,
+                    type: 'scroll',
+                    top: 30
+                },
+                grid: { left: 50, right: 30, bottom: 60, top: 80 },
+                xAxis: {
+                    type: 'category',
+                    data: Object.values(data.states).map((_, i) => i + 1),
+                    name: '指标序号'
+                },
+                yAxis: { type: 'value', name: 'EWMA/CUSUM值' },
+                dataZoom: [
+                    { type: 'inside', start: 0, end: 100 },
+                    { type: 'slider', start: 0, end: 100 }
+                ],
+                series: series
+            };
+
+            chart.setOption(option);
+        }
+
+        // 更新WER汇总
+        function updateWERSummary(data) {
+            const states = Object.values(data.states);
+            const werCounts = { rule1: 0, rule2: 0, rule3: 0, rule4: 0 };
+
+            states.forEach(s => {
+                const triggered = s.wer_triggered || {};
+                if (triggered.rule1) werCounts.rule1++;
+                if (triggered.rule2) werCounts.rule2++;
+                if (triggered.rule3) werCounts.rule3++;
+                if (triggered.rule4) werCounts.rule4++;
+            });
+
+            ['wer1', 'wer2', 'wer3', 'wer4'].forEach((id, i) => {
+                const el = document.getElementById(id);
+                const count = [werCounts.rule1, werCounts.rule2, werCounts.rule3, werCounts.rule4][i];
+                el.querySelector('.wer-value').textContent = count;
+                el.classList.remove('triggered', 'warning');
+                if (count > 0) {
+                    el.classList.add(count >= 3 ? 'triggered' : 'warning');
+                }
+            });
+        }
+
+        // 更新告警列表
+        function updateAlertList() {
+            const container = document.getElementById('alertList');
+
+            if (alertHistory.length === 0) {
+                container.innerHTML = '<div style="text-align:center;color:#999;padding:20px;">暂无告警记录</div>';
+                return;
+            }
+
+            container.innerHTML = alertHistory.slice(-20).reverse().map(a => {
+                const time = new Date(a.timestamp).toLocaleTimeString();
+                const levelClass = a.alarm_level >= 3 ? 'critical' : (a.alarm_level === 2 ? 'warning' : 'info');
+                return `<div class="alert-entry">
+                    <div class="alert-time">${time}</div>
+                    <div class="alert-body">
+                        <div class="alert-dept">${a.department}</div>
+                        <div class="alert-ind">${a.indicator}: ${a.value}</div>
+                        ${a.triggered_rules && a.triggered_rules.length > 0 ?
+                          `<div class="alert-rules">触发: ${a.triggered_rules.join(', ')}</div>` : ''}
+                    </div>
+                    <span class="status-badge ${levelClass}">${a.alarm_level >= 3 ? '告警' : (a.alarm_level === 2 ? '预警' : '提示')}</span>
+                </div>`;
+            }).join('');
+        }
+
+        // 更新时间轴图表
+        function updateTimelineChart() {
+            const chartDom = document.getElementById('timelineChart');
+            if (!chartDom) return;
+
+            const chart = echarts.init(chartDom);
+
+            // 按时间聚合告警
+            const timeMap = {};
+            alertHistory.forEach(a => {
+                const hour = new Date(a.timestamp).toLocaleHourString();
+                timeMap[hour] = (timeMap[hour] || 0) + 1;
+            });
+
+            const times = Object.keys(timeMap).sort();
+            const counts = times.map(t => timeMap[t]);
+
+            const option = {
+                tooltip: { trigger: 'axis' },
+                grid: { left: 50, right: 20, bottom: 30, top: 20 },
+                xAxis: { type: 'category', data: times },
+                yAxis: { type: 'value', name: '告警数' },
+                series: [{
+                    type: 'line',
+                    data: counts,
+                    areaStyle: { opacity: 0.3 },
+                    smooth: true,
+                    lineStyle: { color: '#e74c3c' },
+                    itemStyle: { color: '#e74c3c' }
+                }]
+            };
+
+            chart.setOption(option);
+        }
+
+        // 自动刷新
+        function startAutoRefresh() {
+            if (refreshInterval) clearInterval(refreshInterval);
+            refreshInterval = setInterval(refreshStatus, 10000); // 每10秒刷新
+        }
+
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 尝试自动加载默认数据
+            loadData();
+        });
+
+        // 页面卸载时停止刷新
+        window.addEventListener('beforeunload', function() {
+            if (refreshInterval) clearInterval(refreshInterval);
+        });
+    </script>
+</body>
+</html>
